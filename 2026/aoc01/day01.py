@@ -8,7 +8,7 @@ def parse_input(filename=0):
 
 def p1(lines):
     l = sorted(frozenset(lines), key=lambda x: lines.count(x))
-    print(*[reduce(mul, map(int, x)) for x in (l[-3:], l[:3])], sep='\n')
+    print(*(reduce(mul, map(int, x)) for x in (l[-3:], l[:3])), sep='\n')
 
 puzzle_input = parse_input()
 
