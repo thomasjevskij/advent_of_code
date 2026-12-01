@@ -5,9 +5,17 @@ from operator import mul
 
 def parse_input(filename=0):
     with open(filename) as f:
-        rules, your_ticket, nearby_tickets = f.read().split('\n\n')
+        rule_lines, your_ticket, nearby_tickets = f.read().split('\n\n')
+    rules = {}
+    for line in rule_lines.split('\n'):
+        key, args = line.split(': ')
+        rules[key] = [
+            tuple(
+                int(x) for x in re.findall(r'\d+', s)
+            ) for s in args.split(' or ')
+        ]
     return (
-        rules.split('\n'),
+        rules,
         [int(x) for x in your_ticket.split('\n')[1].split(',')],
         [[int(x) for x in t.split(',')] for t in nearby_tickets.split('\n')[1:]]
     )
@@ -18,16 +26,7 @@ def valid(rules, num):
 def valid_single(rule, num):
     return any(r[0] <= int(num) <= r[1] for r in rule)
 
-def p1(rule_lines, your_ticket, nearby_tickets):
-    rules = {}
-    for line in rule_lines:
-        key, args = line.split(': ')
-        rules[key] = [
-            tuple(
-                int(x) for x in re.findall(r'\d+', s)
-            ) for s in args.split(' or ')
-        ]
-
+def p1(rules, your_ticket, nearby_tickets):
     s = sum(num for t in nearby_tickets for num in t if not valid(rules, num))
     print(s)
 
