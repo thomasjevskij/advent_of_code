@@ -5,11 +5,11 @@ from operator import mul
 
 def parse_input(filename=0):
     with open(filename) as f:
-        rules, your_ticket, other_tickets = f.read().split('\n\n')
+        rules, your_ticket, nearby_tickets = f.read().split('\n\n')
     return (
         rules.split('\n'),
         [int(x) for x in your_ticket.split('\n')[1].split(',')],
-        [[int(x) for x in t.split(',')] for t in other_tickets.split('\n')[1:]]
+        [[int(x) for x in t.split(',')] for t in nearby_tickets.split('\n')[1:]]
     )
 
 def valid(rules, num):
@@ -18,7 +18,7 @@ def valid(rules, num):
 def valid_single(rule, num):
     return any(r[0] <= int(num) <= r[1] for r in rule)
 
-def p1(rule_lines, your_ticket, other_tickets):
+def p1(rule_lines, your_ticket, nearby_tickets):
     rules = {}
     for line in rule_lines:
         key, args = line.split(': ')
@@ -28,16 +28,16 @@ def p1(rule_lines, your_ticket, other_tickets):
             ) for s in args.split(' or ')
         ]
 
-    s = sum(num for t in other_tickets for num in t if not valid(rules, num))
+    s = sum(num for t in nearby_tickets for num in t if not valid(rules, num))
     print(s)
 
-    other_tickets = [
-        t for t in other_tickets if all(valid(rules, num) for num in t)
+    nearby_tickets = [
+        t for t in nearby_tickets if all(valid(rules, num) for num in t)
     ]
 
-    return rules, your_ticket, other_tickets
+    return rules, your_ticket, nearby_tickets
 
-def p2(rules, your_ticket, other_tickets):
+def p2(rules, your_ticket, nearby_tickets):
     fields = defaultdict(set)
     mapping = {}
 
@@ -45,7 +45,7 @@ def p2(rules, your_ticket, other_tickets):
     # where fields[f] := the set of valid indices f could have
     for k in rules:
         for i in range(len(your_ticket)):
-            if all(valid_single(rules[k], t[i]) for t in other_tickets):
+            if all(valid_single(rules[k], t[i]) for t in nearby_tickets):
                 fields[k].add(i)
 
     # at least one field f should have a set with only one index
