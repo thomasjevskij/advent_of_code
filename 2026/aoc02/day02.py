@@ -8,13 +8,13 @@ def parse_input(filename=0):
 def p1(program):
     order = 'roygbv'
     graph = {}
-    s = order * 2
     # Make a graph of distances
     for node1, node2 in combinations_with_replacement(order, 2):
-        # Put + 1 to avoid node1 -> node1 having distnce 0
-        graph[(node1, node2)] = s[s.find(node1) + 1:].find(node2) + 1
-        # Other way around
-        graph[(node2, node1)] = s[s.find(node2) + 1:].find(node1) + 1
+        if node1 != node2:
+            graph[(node1, node2)] = (order.find(node2) - order.find(node1)) % len(order)
+            graph[(node2, node1)] = (order.find(node1) - order.find(node2)) % len(order)
+        else:
+            graph[(node1, node2)] = 6
 
     # We always start at r
     print(sum(graph[x] for x in pairwise('r' + program)))
