@@ -9,12 +9,13 @@ def p1(program):
     order = 'roygbv'
     graph = {}
     # Make a graph of distances
-    for node1, node2 in combinations_with_replacement(order, 2):
-        if node1 != node2:
-            graph[(node1, node2)] = (order.find(node2) - order.find(node1)) % len(order)
-            graph[(node2, node1)] = (order.find(node1) - order.find(node2)) % len(order)
+    for edge in combinations_with_replacement(order, 2):
+        if edge[0] != edge[1]:
+            i1, i2 = [order.find(node) for node in edge]
+            graph[edge] = (i2 - i1) % len(order)
+            graph[edge[::-1]] = (i1 - i2) % len(order)
         else:
-            graph[(node1, node2)] = 6
+            graph[edge] = 6
 
     # We always start at r
     print(sum(graph[x] for x in pairwise('r' + program)))
