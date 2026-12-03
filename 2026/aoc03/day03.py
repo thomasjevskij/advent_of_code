@@ -16,12 +16,12 @@ def find_squares(trees, TL):
             yield (TL, TR, BL, BR)
 
 def find_rotated_squares(trees, TL):
-    candidates = (tree for tree in trees if TL[0] < tree[0])
+    candidates = (tree for tree in trees if TL[0] < tree[0] and TL[1] <= tree[1])
     for TR in candidates:
         dx, dy = (x2 - x1 for x1, x2 in zip(TL, TR))
         BL, BR = ((x - dy, y + dx) for x, y in [TL, TR])
         if all(corner in trees for corner in (BL, BR)):
-            yield tuple(sorted((TL, TR, BL, BR)))
+            yield (TL, TR, BL, BR)
 
 def p1(trees):
     print(len({s for t in trees for s in find_squares(trees, t)}))
