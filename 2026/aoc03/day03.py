@@ -8,22 +8,19 @@ def parse_input(filename=0):
     return trees
 
 def find_squares(trees, TL):
-    for TR in trees:
-        if TL[1] == TR[1] and TR[0] > TL[0]:
-            side = TR[0] - TL[0]
-            BL = (TL[0], TL[1] + side)
-            BR = (TR[0], TR[1] + side)
-            if BL in trees and BR in trees:
-                yield (TL, TR, BL, BR)
+    candidates = (tree for tree in trees if TL[1] == tree[1] and TL[0] < tree[0])
+    for TR in candidates:
+        side = TR[0] - TL[0]
+        BL, BR = ((x, y + side) for x, y in [TL, TR])
+        if all(corner in trees for corner in (BL, BR)):
+            yield (TL, TR, BL, BR)
 
 def find_rotated_squares(trees, TL):
-    for TR in trees:
-        if TL == TR:
-            continue
-        side_x, side_y = TR[0] - TL[0], TR[1] - TL[1]
-        BL = (TL[0] - side_y, TL[1] + side_x)
-        BR = (TR[0] - side_y, TR[1] + side_x)
-        if BL in trees and BR in trees:
+    candidates = (tree for tree in trees if TL[0] < tree[0])
+    for TR in candidates:
+        dx, dy = (x2 - x1 for x1, x2 in zip(TL, TR))
+        BL, BR = ((x - dy, y + dx) for x, y in [TL, TR])
+        if all(corner in trees for corner in (BL, BR)):
             yield tuple(sorted((TL, TR, BL, BR)))
 
 def p1(trees):
