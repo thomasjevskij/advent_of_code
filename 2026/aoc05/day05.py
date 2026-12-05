@@ -1,4 +1,5 @@
 from itertools import product
+from collections import deque
 
 def parse_input(filename=0):
     with open(filename) as f:
@@ -26,14 +27,15 @@ def p1(buttons):
         num = 0
         for button in seq:
             num = press_button(button, num)
-            nums.add(num)
+        nums.add(num)
 
     print(sum(nums))
 
 def p2(buttons):
     visited = set()
-    q = [0]
-    for num in q:
+    q = deque([0])
+    while q:
+        num = q.popleft()
         visited.add(num)
         q.extend(
             filter(
