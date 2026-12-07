@@ -1,10 +1,9 @@
-from collections import defaultdict, deque
+from collections import defaultdict
 from functools import reduce
 from math import sqrt
 import networkx as nx
-from itertools import pairwise
+from itertools import pairwise, combinations
 
-#%%
 def parse_input(filename=0):
     g = defaultdict(set)
     with open(filename) as f:
@@ -15,36 +14,6 @@ def parse_input(filename=0):
                 g[o].add(node)
 
     return nx.Graph(g)
-#%%
-
-def get_distance(g, start, end):
-    visited = set()
-    q = deque()
-    q.append((start, 0))
-    while q:
-        node, dist = q.popleft()
-        visited.add(node)
-        if node == end:
-            return dist
-        for neighbor in g[node]:
-            if neighbor not in visited:
-                q.append((neighbor, dist + 1))
-
-def get_frontier(g, start, max_dist):
-    visited = set()
-    q = deque()
-    q.append((start, 0))
-    frontier = set()
-    while q:
-        node, dist = q.popleft()
-        visited.add(node)
-        if dist == max_dist:
-            frontier.add(node)
-        else:
-            for neighbor in g[node]:
-                if neighbor not in visited:
-                    q.append((neighbor, dist + 1))
-    return frontier
 
 def p1(G):
     corners = [vertex for vertex in G if len(G[vertex]) == 2]
@@ -57,24 +26,50 @@ def p1(G):
     )
 
 def p2(G):
-    # ID 1: 47, 30 (p2)
-    # ID 2: 29, 59 (p1)
-    # ID 3: 56, 35 (p3)
-    # ID 2026: x, y
-    '''diff1 positiv men diff2 negativ: d1
+    '''ID 1: 47, 30 (p2)
+    ID 2: 29, 59 (p1)
+    ID 3: 56, 35 (p3)
+    ID 2026: x, y
+
+    diff1 positiv men diff2 negativ: d1
     diff2 positiv och diff3 negativ: d2
+    d1 = 47 - 29 = 18
+    d2 = 56 - 47 = 9
     '''
-    d1 = 47 - 29
-    d2 = 56 - 47
-    sw = '1145'
-    se = '98'
-    p1 = '2'
-    path = nx.shortest_path(G, sw, se)
-    dist = [nx.shortest_path_length(G, v, p1) for v in path]
-    diff = [x2 - x1 for x1, x2 in pairwise(dist)]
-    i = diff.index(1)
+    side = int(sqrt(len(G)))
+    p1, p2, p3 = '2', '1', '3'
+    corners = [v for v in G if len(G[v]) == 2]
+    for c1, c2 in combinations(corners, 2):
+        path = nx.shortest_path(G, c1, c2)
+        if len(path) > side:
+            continue
+        dist1 = [nx.shortest_path_length(G, v, p1) for v in path]
+        dist2 = [nx.shortest_path_length(G, v, p2) for v in path]
+        dist3 = [nx.shortest_path_length(G, v, p3) for v in path]
+        diff1, diff2, diff3 = (
+            [x2 - x1 for x1, x2 in pairwise(d)] for d in (dist1, dist2, dist3)
+        )
+        d1 = sum(x > 0 and y < 0 for x, y in zip(diff1, diff2))
+        d2 = sum(x > 0 and y < 0 for x, y in zip(diff2, diff3))
+        if (d1, d2) == (18, 9) and dist1[diff1.index(1)] > dist2[diff2.index(1)]:
+            sw, se = c1, c2
+            break
+
+        dist1, dist2, dist3 = (d[::-1] for d in (dist1, dist2, dist3))
+        diff1, diff2, diff3 = (
+            [x2 - x1 for x1, x2 in pairwise(d)] for d in (dist1, dist2, dist3)
+        )
+
+        d1 = sum(x > 0 and y < 0 for x, y in zip(diff1, diff2))
+        d2 = sum(x > 0 and y < 0 for x, y in zip(diff2, diff3))
+        if (d1, d2) == (18, 9) and dist1[diff1.index(1)] > dist2[diff2.index(1)]:
+            sw, se = c2, c1
+            path = path[::-1]
+            break
+
+    i = diff1.index(1)
     x0 = 29 - i
-    y0 = 59 - dist[i]
+    y0 = 59 - dist1[i]
     grid = {}
     SG = G
     y = y0
@@ -89,11 +84,7 @@ def p2(G):
             break
         y += 1
         SG = SG.subgraph(set(SG.nodes) - set(path))
-    print(grid['2026'])
-
-
-    # print([nx.shortest_path_length(G, x, '2026') for x in '123'])
-    # print('Not done yet.')
+    print(*grid['2026'], sep=',')
 
 puzzle_input = parse_input()
 

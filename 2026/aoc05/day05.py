@@ -34,15 +34,14 @@ def p1(buttons):
 def p2(buttons):
     visited = set()
     q = deque([0])
+    visited.add(0)
     while q:
         num = q.popleft()
-        visited.add(num)
-        q.extend(
-            filter(
-                lambda n: n < 10000 and n not in visited,
-                (press_button(button, num) for button in buttons)
-            )
-        )
+        for button in buttons:
+            new_num = press_button(button, num)
+            if new_num < 10000 and new_num not in visited:
+                q.append(new_num)
+                visited.add(new_num)
 
     print(sum(visited))
 
