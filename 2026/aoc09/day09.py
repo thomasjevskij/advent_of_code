@@ -1,3 +1,4 @@
+#%%
 def parse_input(filename=0):
     with open(filename) as f:
         grid = {
@@ -49,6 +50,86 @@ def replace(grid, p):
     # Not replaceable
     return False
 
+def special_replace(grid):
+    '''Look for all points with two . neighbors and one valid circuit neighbor.
+    For each such point, find the valid circuit and make a walk. If the walk exit
+    is a neighbor, that point can be excluded for connecting.
+    '''
+    points = [
+        p for p in grid if grid[p] == '.']
+    for p in points:
+        # if sum(grid[n] == '.' for n in get_neighbors(p)) < 2:
+        #     continue
+        neighbors = get_neighbors(p)
+        if sum(grid[n] == '.' for n in neighbors) < 2:
+            continue
+        up, right, down, left = neighbors
+        candidates = {n for n in neighbors if grid[n] == '.'}
+        # print(p, candidates)
+        # Check one neighbor at a time for a valid circuit
+        if grid[up] in '|7F':
+            exit = walk(grid, up, (0, -1))
+            candidates -= {up, exit}
+            if len(candidates) == 1:
+                valid = candidates.pop()
+                if valid == left:
+                    grid[p] = 'J'
+                elif valid == down:
+                    grid[p] = '|'
+                elif valid == right:
+                    grid[p] = 'L'
+        elif grid[right] in '-7J':
+            exit = walk(grid, right, (1, 0))
+            candidates -= {right, exit}
+            if len(candidates) == 1:
+                valid = candidates.pop()
+                if valid == down:
+                    grid[p] = 'F'
+                elif valid == left:
+                    grid[p] = '-'
+                elif valid == up:
+                    grid[p] = 'L'
+        elif grid[down] in '|JL':
+            exit = walk(grid, down, (0, 1))
+            candidates -= {down, exit}
+            if len(candidates) == 1:
+                valid = candidates.pop()
+                if valid == left:
+                    grid[p] = '7'
+                elif valid == up:
+                    grid[p] == '|'
+                elif valid == right:
+                    grid[p] = 'F'
+        elif grid[left] in '-FL':
+            exit = walk(grid, left, (-1, 0))
+            candidates -= {left, exit}
+            if len(candidates) == 1:
+                valid = candidates.pop()
+                if valid == up:
+                    grid[p] = 'J'
+                elif valid == right:
+                    grid[p] = '-'
+                elif valid == down:
+                    grid[p] == '7'
+            
+
+
+def get_neighbors(p):
+    # Returns up, right, down, left
+    x, y = p
+    return [(x, y - 1), (x + 1, y), (x, y + 1), (x - 1, y)]
+
+def walk(grid, start, d):
+    cur = start
+    while grid[cur] != '.':
+        x, y = cur
+        dx, dy = d
+        if grid[cur] in '7L':
+            d = (dy, dx)
+        if grid[cur] in 'FJ':
+            d = (-dy, -dx)
+        cur = (x + d[0], y + d[1])
+    return cur
 
 def print_grid(grid):
     max_x = max(x for x, _ in grid)
@@ -91,7 +172,22 @@ def p2(grid):
     And then translate that path to components. This might be tricky
     '''
     # print_grid(grid)
-    print(sum(grid[p] != '#' for p in grid))
+    # print_grid(grid)
+    while True:
+        special_replace(grid)
+        points = (k for k in grid if grid[k] == '.')
+        if sum(replace(grid, p) for p in points) == 0:
+            break
+    # print_grid(grid)
+    print(sum((1 + 1000 * x + y) * scores[grid[(x, y)]] for x, y in grid))
+    points = (k for k in grid if grid[k] == '.')
+    special_points = [p for p in points if sum(grid[n] =='.' for n in get_neighbors(p))]
+    print(len(special_points))
+#%%
+puzzle_input = parse_input()
+
+p1(puzzle_input)
+p2(puzzle_input)
 
 # Blueprint from google for longest cycle
 # from collections import defaultdict
@@ -286,8 +382,3 @@ def p2(grid):
 #     prev, curr = curr, nxt
 
 #   return full_cycle
-
-puzzle_input = parse_input()
-
-p1(puzzle_input)
-p2(puzzle_input)
