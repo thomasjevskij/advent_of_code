@@ -3,32 +3,32 @@ from itertools import chain
 
 def parse_input(filename=0):
     with open(filename) as f:
+        # (y, x) gets sorted correctly as reading order
         grid = {
-            (x, y): c for y, line in enumerate(f.readlines()) for x, c in enumerate(line.strip())
+            (y, x): c for y, line in enumerate(f.readlines()) for x, c in enumerate(line.strip())
         }
     for pos in grid:
         if grid[pos] not in '.#':
             grid[pos] += '200'
+    grid['E'] = sum(grid[pos].startswith('E') for pos in grid)
+    grid['G'] = sum(grid[pos].startswith('G') for pos in grid if isinstance(pos, tuple))
     return grid
 
 # UP, LEFT, RIGHT, DOWN - READING ORDER
-DIFFS = [(0, -1), (-1, 0), (1, 0), (0, 1)]
+DIFFS = [(-1, 0), (0, -1), (0, 1), (1, 0)]
 ENEMIES = {'E': 'G', 'G': 'E'}
 
 def get_neighbors(pos):
-    x, y = pos
-    return [
-        (x + dx, y + dy) for dx, dy in DIFFS
+    y, x = pos
+    yield from [
+        (y + dx, x + dy) for dx, dy in DIFFS
     ]
 
-def reading_order(x):
-    return x[::-1]
-
-def shortest_paths(grid, start, target):
+def shortest_path(grid, start, target):
     q = deque()
     visited = set()
     paths = []
-    q.append((start, (start,)))
+    q.append((start, ()))
     visited.add(start)
     while q:
         pos, path = q.popleft()
@@ -40,127 +40,99 @@ def shortest_paths(grid, start, target):
             if grid[n] == '.' and n not in visited:
                 q.append((n, (path + (n,))))
                 visited.add(n)
-    return paths
-
-def shortest_path_length(grid, start, target):
-    q = deque()
-    visited = set()
-    q.append((start, 0))
-    visited.add(start)
-    while q:
-        pos, dist = q.popleft()
-        if pos == target:
-            return dist
-        for n in get_neighbors(pos):
-            if grid[n] == '.' and n not in visited:
-                q.append((n, dist + 1))
-                visited.add(n)
-
-def mdist(p1, p2):
-    return sum(abs(x1-x2) for x1, x2 in zip(p1, p2))
+    # This should pick the correct path according to reading order if there are several
+    return min(paths, key=lambda x: x[0], default=None)
 
 def hit_enemy(grid, pos):
     enemy = grid[pos]
     hp = int(enemy[1:]) - 3
     if hp <= 0:
         grid[pos] = '.'
+        grid[enemy[0]] -= 1
     else:
         grid[pos] = f'{enemy[0]}{hp:03}'
 
 def take_turn(grid, unit):
+    # NOP if unit was killed before we got to it
     if grid[unit] == '.':
-        return True
+        return
+
     enemy_type = ENEMIES[grid[unit][0]]
     # Are we standing next to an enemy? If so, hit them and return
-    enemies = sorted(
+    # Conditions to sort by:
+    # 1. HP of target
+    # 2. Reading order of target position
+    target = min(
         filter(lambda x: grid[x].startswith(enemy_type), get_neighbors(unit)),
-        key=lambda x: (int(grid[x][1:]), x[1], x[0])
+        key=lambda x: (int(grid[x][1:]), x), default=None
     )
-    if enemies:
-        hit_enemy(grid, enemies[0])
-        return True
+    if target:
+        hit_enemy(grid, target)
+        return
 
-    enemies = [pos for pos in grid if grid[pos].startswith(enemy_type)]
-    if not enemies:
-        return False
-    # Get "in range" positions
-    in_range = []
-    for e in enemies:
-        in_range.extend(
-            filter(lambda x: grid[x] == '.', get_neighbors(e))
-        )
-    # reduce to just reachable positions
-    # if we sort this correctly (mdist, x[1], x[0]) we should be able to just get the minimum
-    # no filtering necessary
-    reachable = sorted(
-        ((dist, pos) for pos in in_range if (dist := shortest_path_length(grid, unit, pos))),
-        key=lambda x: (x[0], x[1][::-1])
+    # This would look so good with a functional pipe operator type thing
+    # Trying to use puzzle description terminology
+    targets = [pos for pos in grid if isinstance(pos, tuple) and grid[pos].startswith(enemy_type)]
+    in_range = chain.from_iterable(filter(lambda x: grid[x] == '.', get_neighbors(t)) for t in targets)
+
+    # Conditions to sort by:
+    # 1. Shortest path to reachable target position (len(x))
+    # 2. Reading order of reachable target position (x[-1])
+    # 3. Reading order of starting step (already filtered out in shortest_path() call)
+    chosen_path = min(
+        (path for pos in in_range if (path := shortest_path(grid, unit, pos))),
+        key=lambda x: (len(x), x[-1]), default=None
     )
-    if not reachable:
-        return True
+    if not chosen_path:
+        return
 
-    target_enemy = reachable[0][1]
-    # If several shortest paths, pick the one according to reading order
-    next_step = min((x[1] for x in shortest_paths(grid, unit, target_enemy)), key=reading_order)
-    # Move
-    grid[unit], grid[next_step] = grid[next_step], grid[unit]
-    unit = next_step
+    chosen_step = chosen_path[0]
+    # Make the move
+    grid[unit], grid[chosen_step] = grid[chosen_step], grid[unit]
+    unit = chosen_step
 
-    # After moving we attack
-    enemies = sorted(
+    # After moving we also check if we're next to an enemy. If so, attack
+    target = min(
         filter(lambda x: grid[x].startswith(enemy_type), get_neighbors(unit)),
-        key=lambda x: (int(grid[x][1:]), x[1], x[0])
+        key=lambda x: (int(grid[x][1:]), x), default=None
     )
-    if enemies:
-        hit_enemy(grid, enemies[0])
-    return True
+    if target:
+        hit_enemy(grid, target)
 
 def print_grid(grid):
-    xmax = max(x for x, _ in grid) + 1
-    ymax = max(y for _, y in grid) + 1
+    xmax = max(pos[1] for pos in grid if isinstance(pos, tuple)) + 1
+    ymax = max(pos[0] for pos in grid if isinstance(pos, tuple)) + 1
     for y in range(ymax):
         s = ''
         units = []
         for x in range(xmax):
-            s += grid[x, y][0]
-            if grid[x, y] not in '.#':
-                units.append(grid[x, y])
+            s += grid[y, x][0]
+            if grid[y, x] not in '.#':
+                units.append(grid[y, x])
         print(s + f'   {", ".join(units)}')
     print('')
 
 def p1(grid):
     i = 0
     print_grid(grid)
-
-    while any(grid[pos].startswith('E') for pos in grid) and any(grid[pos].startswith('G') for pos in grid):
-    # while True:
-    # for i in range(3):
+    while grid['E'] > 0 and grid['G'] > 0:
         unit_list = sorted(
-            (pos for pos in grid if grid[pos] not in '.#'),
-            key=reading_order
+            (pos for pos in grid if isinstance(pos, tuple) and grid[pos] not in '.#')
         )
-        for unit in unit_list:
-            # if grid[unit] == '.':
-            #     continue
-            if not take_turn(grid, unit):
+        for idx, unit in enumerate(unit_list):
+            take_turn(grid, unit)
+            # If the last enemy is killed before the round is over, this round doesn't count
+            if (grid['E'] == 0 or grid['G'] == 0) and idx < len(unit_list) - 1:
                 i -= 1
                 break
-        # if i >= 15:
-        # print(f'After {i + 1} rounds:')
-        # print_grid(grid)
-        # if not (any(grid[pos].startswith('E') for pos in grid) and any(grid[pos].startswith('G') for pos in grid)):
-        #     break
         i += 1
-        # print(f'After {i+1} rounds:')
     print_grid(grid)
-    # print(i, [grid[pos] for pos in grid if grid[pos] not in '.#'])
     hp_pool = sum(
-        int(grid[pos][1:]) for pos in grid if grid[pos] not in '.#'
+        int(grid[pos][1:]) for pos in grid if isinstance(pos, tuple) and grid[pos] not in '.#'
     )
     print(f'Combat ends with {i} full rounds')
-    print(f'Some team wins with {hp_pool} total hit points left')
+    print(f'{"Goblins" if grid["E"] == 0 else "Elves"} win with {hp_pool} total hit points left')
     print(f'Outcome: {i} * {hp_pool} = {i * hp_pool}')
-    # print(hp_pool * i)
 
 def p2(lines):
     print('Not done yet.')
