@@ -35,7 +35,7 @@ def shortest_path(grid, start, target):
         if pos == target:
             paths.append(path)
         for n in get_neighbors(pos):
-            if paths and len(path) + 1 > len(paths[0]):
+            if paths and len(path) >= len(paths[0]):
                 continue
             if grid[n] == '.' and n not in visited:
                 q.append((n, (path + (n,))))
