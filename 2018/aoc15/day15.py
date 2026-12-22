@@ -1,5 +1,13 @@
 from collections import deque
 from itertools import chain
+from dataclasses import dataclass
+from copy import deepcopy
+
+@dataclass
+class Unit:
+    pos: tuple[int, int]
+    hp: int
+    team: str
 
 def parse_input(filename=0):
     with open(filename) as f:
@@ -7,24 +15,22 @@ def parse_input(filename=0):
         grid = {
             (y, x): c for y, line in enumerate(f.readlines()) for x, c in enumerate(line.strip())
         }
+    units = [
+        Unit(pos, 200, grid[pos]) for pos in grid if grid[pos] not in '.#'
+    ]
     for pos in grid:
         if grid[pos] not in '.#':
-            grid[pos] += '200'
-    grid['E'] = sum(grid[pos].startswith('E') for pos in grid)
-    grid['G'] = sum(grid[pos].startswith('G') for pos in grid if isinstance(pos, tuple))
-    return grid
+            grid[pos] = '.'
 
-# UP, LEFT, RIGHT, DOWN - READING ORDER
-DIFFS = [(-1, 0), (0, -1), (0, 1), (1, 0)]
-ENEMIES = {'E': 'G', 'G': 'E'}
+    return grid, sorted(units, key=lambda u: u.pos)
 
 def get_neighbors(pos):
     y, x = pos
-    yield from [
-        (y + dx, x + dy) for dx, dy in DIFFS
-    ]
+    yield from (
+        (y + dx, x + dy) for dx, dy in [(-1, 0), (0, -1), (0, 1), (1, 0)]
+    )
 
-def shortest_path(grid, start, target):
+def shortest_path(grid, start, target, occupied):
     q = deque()
     visited = set()
     paths = []
@@ -37,50 +43,43 @@ def shortest_path(grid, start, target):
         for n in get_neighbors(pos):
             if paths and len(path) >= len(paths[0]):
                 continue
-            if grid[n] == '.' and n not in visited:
+            if grid[n] == '.' and n not in visited | occupied:
                 q.append((n, (path + (n,))))
                 visited.add(n)
     # This should pick the correct path according to reading order if there are several
     return min(paths, key=lambda x: x[0], default=None)
 
-def hit_enemy(grid, pos):
-    enemy = grid[pos]
-    hp = int(enemy[1:]) - 3
-    if hp <= 0:
-        grid[pos] = '.'
-        grid[enemy[0]] -= 1
-    else:
-        grid[pos] = f'{enemy[0]}{hp:03}'
-
-def take_turn(grid, unit):
+def take_turn(grid, unit, units, damage={'G': 3, 'E': 3}):
     # NOP if unit was killed before we got to it
-    if grid[unit] == '.':
+    if unit.hp <= 0:
         return
 
-    enemy_type = ENEMIES[grid[unit][0]]
+    enemy_type = ({'E', 'G'} - {unit.team}).pop()
+    enemies = [u for u in units if u.team == enemy_type]
     # Are we standing next to an enemy? If so, hit them and return
     # Conditions to sort by:
     # 1. HP of target
     # 2. Reading order of target position
+    neighbors = set(get_neighbors(unit.pos))
     target = min(
-        filter(lambda x: grid[x].startswith(enemy_type), get_neighbors(unit)),
-        key=lambda x: (int(grid[x][1:]), x), default=None
+        (e for e in enemies if e.pos in neighbors),
+        key=lambda x: (x.hp, x.pos), default=None
     )
     if target:
-        hit_enemy(grid, target)
+        target.hp -= damage[unit.team]
         return
 
     # This would look so good with a functional pipe operator type thing
-    # Trying to use puzzle description terminology
-    targets = [pos for pos in grid if isinstance(pos, tuple) and grid[pos].startswith(enemy_type)]
-    in_range = chain.from_iterable(filter(lambda x: grid[x] == '.', get_neighbors(t)) for t in targets)
+    occupied = frozenset(u.pos for u in units)
+    in_range = chain.from_iterable(filter(lambda x: grid[x] == '.' and x not in occupied,
+                                          get_neighbors(e.pos)) for e in enemies)
 
     # Conditions to sort by:
     # 1. Shortest path to reachable target position (len(x))
     # 2. Reading order of reachable target position (x[-1])
     # 3. Reading order of starting step (already filtered out in shortest_path() call)
     chosen_path = min(
-        (path for pos in in_range if (path := shortest_path(grid, unit, pos))),
+        (path for pos in in_range if (path := shortest_path(grid, unit.pos, pos, occupied))),
         key=lambda x: (len(x), x[-1]), default=None
     )
     if not chosen_path:
@@ -88,56 +87,82 @@ def take_turn(grid, unit):
 
     chosen_step = chosen_path[0]
     # Make the move
-    grid[unit], grid[chosen_step] = grid[chosen_step], grid[unit]
-    unit = chosen_step
+    unit.pos = chosen_step
 
     # After moving we also check if we're next to an enemy. If so, attack
     target = min(
-        filter(lambda x: grid[x].startswith(enemy_type), get_neighbors(unit)),
-        key=lambda x: (int(grid[x][1:]), x), default=None
+        (e for e in enemies if e.pos in get_neighbors(unit.pos)),
+        key=lambda x: (x.hp, x.pos), default=None
     )
     if target:
-        hit_enemy(grid, target)
+        target.hp -= damage[unit.team]
 
-def print_grid(grid):
+def print_grid(grid, units):
     xmax = max(pos[1] for pos in grid if isinstance(pos, tuple)) + 1
     ymax = max(pos[0] for pos in grid if isinstance(pos, tuple)) + 1
     for y in range(ymax):
         s = ''
-        units = []
         for x in range(xmax):
-            s += grid[y, x][0]
-            if grid[y, x] not in '.#':
-                units.append(grid[y, x])
-        print(s + f'   {", ".join(units)}')
+            u = [unit.team for unit in units if unit.pos == (y, x)]
+            if u:
+                s += u.pop()
+            else:
+                s += grid[y, x]
+        row_units = sorted((unit for unit in units if unit.pos[0] == y), key=lambda u: u.pos)
+        print(s + f'   {", ".join(f"{u.team}({u.hp})" for u in row_units)}')
     print('')
 
-def p1(grid):
+def simulate_battle(grid, units, elf_damage):
+    damage = {'G': 3, 'E': elf_damage}
     i = 0
-    print_grid(grid)
-    while grid['E'] > 0 and grid['G'] > 0:
-        unit_list = sorted(
-            (pos for pos in grid if isinstance(pos, tuple) and grid[pos] not in '.#')
-        )
-        for idx, unit in enumerate(unit_list):
-            take_turn(grid, unit)
+    start_nelves = nelves = len([unit for unit in units if unit.team == 'E'])
+    ngoblins = len([unit for unit in units if unit.team == 'G'])
+    while nelves > 0 and ngoblins > 0:
+        for idx, unit in enumerate(units):
+            take_turn(grid, unit, [u for u in units if u.hp > 0], damage)
+            nelves = len([u for u in units if u.team == 'E' and u.hp > 0])
+            ngoblins = len([u for u in units if u.team == 'G' and u.hp > 0])
             # If the last enemy is killed before the round is over, this round doesn't count
-            if (grid['E'] == 0 or grid['G'] == 0) and idx < len(unit_list) - 1:
+            if (nelves == 0 or ngoblins == 0) and idx < len(units) - 1:
                 i -= 1
                 break
+            if nelves < start_nelves and elf_damage > 3:
+                print(f'With {elf_damage} damage, an elf still dies, early exit')
+                return nelves, ngoblins
         i += 1
-    print_grid(grid)
-    hp_pool = sum(
-        int(grid[pos][1:]) for pos in grid if isinstance(pos, tuple) and grid[pos] not in '.#'
-    )
-    print(f'Combat ends with {i} full rounds')
-    print(f'{"Goblins" if grid["E"] == 0 else "Elves"} win with {hp_pool} total hit points left')
+        units = sorted((u for u in units if u.hp > 0), key=lambda u: u.pos)
+
+    hp_pool = sum(u.hp for u in units)
+    print(f'Combat ends with {i} full rounds and elves dealing {elf_damage} damage')
+    print(f'{"Goblins" if nelves == 0 else "Elves"} win with {hp_pool} total hit points left')
     print(f'Outcome: {i} * {hp_pool} = {i * hp_pool}')
 
-def p2(lines):
-    print('Not done yet.')
+    return nelves, ngoblins
 
-puzzle_input = parse_input()
+def p1(grid, units):
+    simulate_battle(grid, deepcopy(units), 3)
 
-p1(puzzle_input.copy())
-p2(puzzle_input.copy())
+def p2(grid, units):
+    L = damage = 4
+    nelves = len([u for u in units if u.team == 'E'])
+    while True:
+        nsurvivors, _ = simulate_battle(grid, deepcopy(units), damage)
+        if nsurvivors != nelves:
+            damage *= 2
+        else:
+            break
+    R = damage
+    while L <= R:
+        damage = L + (R - L) // 2
+        nsurvivors, _ = simulate_battle(grid, deepcopy(units), damage)
+        if nsurvivors != nelves:
+            L = damage + 1
+        else:
+            R = damage - 1
+    # We might end up one below for some god forsaken reason
+    print(damage if nsurvivors == nelves else damage + 1)
+
+grid, units = parse_input()
+
+p1(grid, units)
+p2(grid, units)
